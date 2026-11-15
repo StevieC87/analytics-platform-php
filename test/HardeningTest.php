@@ -372,6 +372,22 @@ foreach (array('Content-Length', 'transfer-encoding', 'Connection', 'Set-Cookie'
     check("$name is refused", !Core::safeHeader(array($name, '1')));
 }
 
+// ---- login(): user.login with the browser and whether the account is staff -------
+
+$agent = 'Mozilla/5.0 ' . str_repeat('x', 600);
+$audited = new Platform($options + array('firewall' => false, 'errors' => false, 'performance' => false, 'crawlers' => false, 'resources' => false, 'inventory' => false));
+$audited->login('ann', true, $agent); // From the command line the request's own isn't read
+$audited->login('bob', false, '');
+$audited->login('');
+$modules = new ReflectionProperty(Platform::class, 'modules');
+$modules->setAccessible(true);
+$queue = new ReflectionProperty('AnalyticsPlatform\\Audit', 'queue');
+$queue->setAccessible(true);
+$entries = $queue->getValue($modules->getValue($audited)['audit']);
+check('login() queues one user.login per named account', count($entries) === 2 && $entries[0]['action'] === 'user.login' && $entries[0]['actor'] === 'ann');
+check('with staff and the browser cut to 500', $entries[0]['details'] === array('staff' => true, 'user_agent' => substr($agent, 0, 500)));
+check('and no browser when there is none', $entries[1]['details'] === array('staff' => false));
+
 foreach (glob($core->dir() . '/*') ?: array() as $path) {
     @unlink($path);
 }

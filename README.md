@@ -84,7 +84,7 @@ own trusted proxies decide (`$request->ip()`, `getClientIp()`).
 | `proxy` | Serves the tracker and takes visits under your own domain, so ad blockers can't hide those visitors | on |
 | `errors` | Uncaught exceptions and fatal errors in the Errors report | on |
 | `analytics` | `track()`, `identify()` and `lead()` from your server | on |
-| `audit` | `$platform->audit('user.role_changed', $actor, $target, $details)`; WordPress, Laravel and Symfony record their usual events on their own | on |
+| `audit` | `$platform->audit('user.role_changed', $actor, $target, $details)`, and `$platform->login($user->email, $isAdmin)` after each successful login, for unusual-login alerts on the Security page (only staff accounts are watched unless the site chooses "Everyone"). WordPress, Laravel and Symfony record their usual events on their own, logins included (WordPress counts an account that can write posts as staff, Symfony one with `ROLE_ADMIN`, Laravel one whose user model's `isStaff()` returns true, or without that method, whose `is_admin` is set) | on |
 | `flags` | `$platform->isEnabled('new-checkout', $user->id)` (WordPress: `site_analytics_flag('key')`) | on |
 | `maintenance` | A "back soon" page while maintenance mode is on in the dashboard (WordPress: front end only, editors see the site) | on |
 | `headers` | Adds the security headers you pick on the Security page; your own headers win | on |

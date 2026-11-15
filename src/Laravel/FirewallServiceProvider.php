@@ -98,8 +98,19 @@ class FirewallServiceProvider extends ServiceProvider
             });
         }
         // The audit log: Laravel's auth events.
+        // A login goes through login(), which adds the browser. Staff (only
+        // staff accounts are watched for unusual logins unless the site
+        // watches everyone): the user model's isStaff(), else its is_admin.
+        if (class_exists('Illuminate\\Auth\\Events\\Login')) {
+            $this->app['events']->listen('Illuminate\\Auth\\Events\\Login', function ($e) {
+                $user = isset($e->user) ? $e->user : null;
+                $who = $user ? (string) ($user->email ?? $user->getAuthIdentifier()) : '';
+                $staff = $user && (method_exists($user, 'isStaff') ? $user->isStaff() === true : !empty($user->is_admin));
+                $request = request();
+                $this->app->make(Platform::class)->login($who, $staff, $request ? (string) $request->userAgent() : null);
+            });
+        }
         $audit = array(
-            'Illuminate\\Auth\\Events\\Login' => 'user.login',
             'Illuminate\\Auth\\Events\\Logout' => 'user.logout',
             'Illuminate\\Auth\\Events\\Registered' => 'user.registered',
             'Illuminate\\Auth\\Events\\PasswordReset' => 'user.password_reset',

@@ -453,7 +453,12 @@ class PlatformSubscriber implements EventSubscriberInterface, CacheWarmerInterfa
 
     public function onLogin($event)
     {
-        $this->platform->audit('user.login', self::userOf($event->getAuthenticationToken()));
+        // Staff: an account with ROLE_ADMIN (only staff accounts are watched
+        // for unusual logins unless the site watches everyone).
+        $token = $event->getAuthenticationToken();
+        $roles = $token && method_exists($token, 'getRoleNames') ? (array) $token->getRoleNames() : array();
+        $request = is_object($event) && method_exists($event, 'getRequest') ? $event->getRequest() : null;
+        $this->platform->login(self::userOf($token), in_array('ROLE_ADMIN', $roles, true), $request ? (string) $request->headers->get('User-Agent', '') : null);
     }
 
     public function onLogout($event)
