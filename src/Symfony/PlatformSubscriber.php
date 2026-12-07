@@ -55,6 +55,7 @@ class PlatformSubscriber implements EventSubscriberInterface, CacheWarmerInterfa
 
     private $platform;
     private $router;
+    private $roles;
     private $paths = null;
     // The main request's exception, sent at terminate when the response is a 5xx.
     private $exception = null;
@@ -62,10 +63,11 @@ class PlatformSubscriber implements EventSubscriberInterface, CacheWarmerInterfa
     private $shutdown = false;
     private $messages = 0;
 
-    public function __construct(Platform $platform, ?\Symfony\Component\Routing\RouterInterface $router = null)
+    public function __construct(Platform $platform, ?\Symfony\Component\Routing\RouterInterface $router = null, ?\Symfony\Component\Security\Core\Role\RoleHierarchyInterface $roles = null)
     {
         $this->platform = $platform;
         $this->router = $router;
+        $this->roles = $roles;
     }
 
     public static function getSubscribedEvents(): array
@@ -174,24 +176,30 @@ class PlatformSubscriber implements EventSubscriberInterface, CacheWarmerInterfa
         $request->attributes->set(self::CHECKED, true);
         $firewall = $this->platform->firewall();
         if ($firewall) {
+            // Read before the try: a malformed method override is Symfony's
+            // own 400, and must not reach the catch below that lets requests by.
+            $method = $request->getMethod();
+            $decided = false;
             try {
-                $decision = $firewall->check((string) $request->getClientIp(), $request->getMethod(), $request->getRequestUri(),
+                $decision = $firewall->check((string) $request->getClientIp(), $method, $request->getRequestUri(),
                     (string) $request->headers->get('User-Agent'), (string) $request->headers->get('Accept'),
                     // Every Cookie header: a server may pass a second one apart.
                     Challenge::cookieValues(Challenge::cookieHeaderOf($request->headers->all())),
                     // Another site's page made the browser ask: refused, never banned.
                     (string) $request->headers->get('Sec-Fetch-Site'));
                 // The browser check: its page sets the pass and reloads.
-                $page = $decision['rule'] === 'challenge' ? $firewall->challengePage((string) $request->getClientIp(), $request->getMethod()) : null;
+                $page = $decision['rule'] === 'challenge' ? $firewall->challengePage((string) $request->getClientIp(), $method) : null;
+                $decided = true;
             } catch (\Throwable $e) {
-                return;
+                // The firewall's own failure lets the request by, but
+                // maintenance mode still applies (below).
             }
-            if ($decision['action'] === 'block' && $page !== null) {
+            if ($decided && $decision['action'] === 'block' && $page !== null) {
                 $request->attributes->set(self::CHECK_PAGE, $page['headers']);
                 $event->setResponse(new Response($page['body'], $page['status'], $page['headers']));
                 return;
             }
-            if ($decision['action'] === 'block') {
+            if ($decided && $decision['action'] === 'block') {
                 // A page limit's Retry-After is its own window, not the rate's.
                 $answer = $firewall->blockedResponse($decision);
                 $event->setResponse(new Response($answer['body'], $answer['status'], $answer['headers']));
@@ -453,12 +461,21 @@ class PlatformSubscriber implements EventSubscriberInterface, CacheWarmerInterfa
 
     public function onLogin($event)
     {
-        // Staff: an account with ROLE_ADMIN (only staff accounts are watched
-        // for unusual logins unless the site watches everyone).
         $token = $event->getAuthenticationToken();
         $roles = $token && method_exists($token, 'getRoleNames') ? (array) $token->getRoleNames() : array();
         $request = is_object($event) && method_exists($event, 'getRequest') ? $event->getRequest() : null;
-        $this->platform->login(self::userOf($token), in_array('ROLE_ADMIN', $roles, true), $request ? (string) $request->headers->get('User-Agent', '') : null);
+        $this->platform->login(self::userOf($token), self::isStaff($roles, $this->roles), $request ? (string) $request->headers->get('User-Agent', '') : null);
+    }
+
+    // Staff: an account with ROLE_ADMIN, its own or one it inherits through
+    // the app's role hierarchy (ROLE_SUPER_ADMIN usually does). Only staff
+    // accounts are watched for unusual logins unless the site watches everyone.
+    public static function isStaff(array $roles, $hierarchy = null)
+    {
+        if ($hierarchy && method_exists($hierarchy, 'getReachableRoleNames')) {
+            $roles = (array) $hierarchy->getReachableRoleNames($roles);
+        }
+        return in_array('ROLE_ADMIN', $roles, true);
     }
 
     public function onLogout($event)

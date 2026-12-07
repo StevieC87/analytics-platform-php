@@ -101,5 +101,17 @@ for ($i = 0; $i < 200; $i++) {
 }
 check('only the first fields are sent', count(Forms::plainFields($many)) <= Forms::MAX_FIELDS);
 
+// Nested fields (finding F15 of the 2026-12-06 scan): any private name on the path drops the value.
+$nested = Forms::plainFields(array(
+    'user' => array('name' => 'Ada', 'password' => 'hunter2', 'billing' => array('cvv' => '123', 'city' => 'London')),
+    'topics' => array('a', 'b'),
+    '_token' => array('x' => 'csrf'),
+));
+check('a nested field is labelled as the form named it', isset($nested['user[name]']) && $nested['user[name]'] === 'Ada');
+check('a nested password is left out', strpos(json_encode($nested), 'hunter2') === false);
+check('a deeper card code is left out', strpos(json_encode($nested), '123') === false && $nested['user[billing][city]'] === 'London');
+check('a list is joined', $nested['topics'] === 'a, b');
+check('a private parent drops its children', strpos(json_encode($nested), 'csrf') === false);
+
 echo ($failed ? "FAILED" : "OK") . ": $checked checks, $failed failed\n";
 exit($failed ? 1 : 0);

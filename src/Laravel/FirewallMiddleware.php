@@ -74,10 +74,13 @@ class FirewallMiddleware
         if (!$firewall || !$this->platform->configured()) {
             return $this->open($request, $next);
         }
+        // Read before the try: a malformed method override is the framework's
+        // own 4xx, and must not reach the catch below that lets requests by.
+        $method = $request->method();
         try {
             $decision = $firewall->check(
                 (string) $request->ip(),
-                $request->method(),
+                $method,
                 $request->getRequestUri(),
                 (string) $request->userAgent(),
                 (string) $request->headers->get('Accept'),
@@ -90,9 +93,10 @@ class FirewallMiddleware
                 (string) $request->headers->get('Sec-Fetch-Site')
             );
             // The browser check: its page sets the pass and reloads.
-            $page = $decision['rule'] === 'challenge' ? $firewall->challengePage((string) $request->ip(), $request->method()) : null;
+            $page = $decision['rule'] === 'challenge' ? $firewall->challengePage((string) $request->ip(), $method) : null;
         } catch (\Throwable $e) {
-            return $next($request);
+            // The firewall's own failure lets the request by, maintenance mode still applies.
+            return $this->open($request, $next);
         }
         if ($decision['action'] !== 'block') {
             return $this->open($request, $next);

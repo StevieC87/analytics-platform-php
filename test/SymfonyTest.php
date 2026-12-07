@@ -564,6 +564,15 @@ namespace {
     check('a refused API token is not a failed login', strpos($read($dir, 'events'), '"rule":"login"') === false);
     $subscriber->onLoginFailure($login(new FakeAuthenticator()));
     check('a refused password is', strpos($read($dir, 'events'), '"rule":"login","action":"monitor"') !== false);
+    $hierarchy = new class {
+        public function getReachableRoleNames(array $roles)
+        {
+            return in_array('ROLE_SUPER_ADMIN', $roles, true) ? array_merge($roles, array('ROLE_ADMIN')) : $roles;
+        }
+    };
+    check('staff is ROLE_ADMIN, held or inherited through the role hierarchy', PlatformSubscriber::isStaff(array('ROLE_ADMIN'))
+        && !PlatformSubscriber::isStaff(array('ROLE_SUPER_ADMIN')) && PlatformSubscriber::isStaff(array('ROLE_SUPER_ADMIN'), $hierarchy)
+        && !PlatformSubscriber::isStaff(array('ROLE_USER'), $hierarchy));
 
     // ---- A worker: nothing of one request is left for the next ----
     $_SERVER['REQUEST_URI'] = '/the-worker-started-here';

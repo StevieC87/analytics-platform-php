@@ -105,6 +105,29 @@ $state = $load->invoke($reloaded);
 check('a non-UTF-8 name does not wipe the accepted version', is_array($state['baseline']) && isset($state['baseline'][$latin]));
 @unlink($latin);
 
+// The dashboard never accepts a file that looks hacked: whoever controls the
+// collector's answer could otherwise hide a backdoor by accepting it.
+$answering = new class (array('site_id' => 'a1b2c3d4e5f6a1b2c3d4e5f6', 'secret' => 's', 'endpoint' => 'https://c.example', 'storage' => $store . '-answered')) extends Core {
+    public $answer = array();
+    public function http($method, $path, $body = null, array $headers = array(), $auth = 'bearer')
+    {
+        return array('status' => 200, 'body' => json_encode($this->answer), 'headers' => array());
+    }
+};
+$watch = new Files($answering, array('roots' => array($site)));
+$watch->run();
+$answering->answer = array('accept_all' => true, 'accept' => array(array('path' => $shell, 'sha256' => hash_file('sha256', $shell))));
+$watch->run();
+$state = $load->invoke(new Files($answering, array('roots' => array($site))));
+check('the dashboard does not accept a file that looks hacked', !isset($state['baseline'][$shell]));
+check('the dashboard still accepts the rest', isset($state['baseline'][$site . '/fine.js']));
+$watch->run(true);
+$state = $load->invoke(new Files($answering, array('roots' => array($site))));
+check('accepting on the server still can', isset($state['baseline'][$shell]));
+foreach (glob($store . '-answered/*/*') ?: array() as $path) {
+    @unlink($path);
+}
+
 foreach (array($site . '/uploads/shell.php', $site . '/sneaky.php', $config, $shell, $site . '/fine.js', $site . '/logo.png') as $path) {
     @unlink($path);
 }

@@ -169,5 +169,19 @@ foreach (isset($cases['targets']) ? $cases['targets'] : array() as $case) {
     }
 }
 
+// PHP runs "/index.php/wp-login.php" as the app's "/wp-login.php" (finding F11/F14
+// of the 2026-12-06 scan): a rule on the routed path still matches.
+$own = RequestRules::compile(array('rules' => array(
+    array('id' => 'login.block', 'action' => 'block', 'path' => array('exact' => array('/wp-login.php'))),
+)));
+foreach (array('/index.php/wp-login.php', '/index.php/wp-login.php?x=1') as $target) {
+    $matched = RequestRules::matchRequest($own, 'POST', $target, 'curl');
+    $checked++;
+    if (!$matched || $matched['id'] !== 'login.block') {
+        $failed++;
+        printf("FAIL path info: %s was not matched\n", $target);
+    }
+}
+
 printf("%d checks, %d failed\n", $checked, $failed);
 exit($failed ? 1 : 0);
