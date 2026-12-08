@@ -81,6 +81,48 @@ check('php itself is a requirement, not a package', !isset($names['php']));
 check('ext- and lib- entries are left out', !isset($names['ext-json']) && !isset($names['lib-curl']));
 check('the one real requirement is kept, lower-cased', isset($names['guzzlehttp/guzzle']) && count($names) === 1);
 
+// The dashboard's Check now: the switches carry {id, at}, and the request
+// is answered once, only while it is under two minutes old.
+$store = $root . '/store';
+$options = array('site_id' => str_repeat('b', 24), 'secret' => 'test-secret', 'endpoint' => 'https://example.invalid', 'storage' => $store);
+$id = str_repeat('c', 24);
+$wanted = function (?array $refresh = null, ?array $state = null, $on = true) use ($options, $root) {
+    $writer = new Core($options);
+    $writer->ensureDir();
+    $writer->writePhp('switches.php', array('fetched' => time(), 'sync' => 60, 'etag' => '',
+        'modules' => $on ? array() : array('inventory' => false), 'inventory_refresh' => $refresh));
+    $writer->writePhp('inventory.php', $state ? $state : array('next_at' => time() + 3600));
+    $inventory = new Inventory(new Core($options), array('root' => $root));
+    return $inventory->refreshWanted();
+};
+$now = gmdate('Y-m-d\TH:i:s\Z');
+check('a new request is wanted', $wanted(array('id' => $id, 'at' => $now)) === $id);
+check('no request, nothing wanted', $wanted(null) === null);
+check('a request over two minutes old is let go', $wanted(array('id' => $id, 'at' => gmdate('Y-m-d\TH:i:s\Z', time() - 130))) === null);
+check('the collector\'s milliseconds parse', $wanted(array('id' => $id, 'at' => gmdate('Y-m-d\TH:i:s', time() - 5) . '.123Z')) === $id);
+check('inventory switched off, nothing wanted', $wanted(array('id' => $id, 'at' => $now), null, false) === null);
+check('an answered request is not sent again',
+    $wanted(array('id' => $id, 'at' => $now), array('next_at' => time() + 3600, 'refresh' => array('id' => $id, 'done' => true, 'at' => time()))) === null);
+check('a failed send waits 30 seconds',
+    $wanted(array('id' => $id, 'at' => $now), array('next_at' => time() + 3600, 'refresh' => array('id' => $id, 'done' => false, 'at' => time() - 10))) === null);
+check('then is tried again',
+    $wanted(array('id' => $id, 'at' => $now), array('next_at' => time() + 3600, 'refresh' => array('id' => $id, 'done' => false, 'at' => time() - 40))) === $id);
+check('a clock a little behind ours still answers', $wanted(array('id' => $id, 'at' => gmdate('Y-m-d\TH:i:s\Z', time() + 30))) === $id);
+check('but not one far behind', $wanted(array('id' => $id, 'at' => gmdate('Y-m-d\TH:i:s\Z', time() + 90))) === null);
+// A worker that waited for the lock while another answered sends nothing.
+$wanted(array('id' => $id, 'at' => $now), array('next_at' => time() + 3600, 'refresh' => array('id' => $id, 'done' => true, 'at' => time())));
+$late = new Inventory(new Core($options), array('root' => $root));
+$sentNothing = $late->run($id) === array();
+$kept = (new Core($options))->readPhp('inventory.php');
+check('an answer sent meanwhile stops a second send', $sentNothing && !empty($kept['refresh']['done']));
+check('an answer to an earlier request doesn\'t count',
+    $wanted(array('id' => $id, 'at' => $now), array('next_at' => time() + 3600, 'refresh' => array('id' => str_repeat('d', 24), 'done' => true, 'at' => time()))) === $id);
+$files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($store, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+foreach ($files as $file) {
+    $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+}
+@rmdir($store);
+
 @unlink($root . '/composer.lock');
 @unlink($root . '/composer.json');
 @rmdir($root);
