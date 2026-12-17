@@ -236,6 +236,14 @@ $v2 = array(
 check('the v2 path and the v1 controllers are found in /proc/self/cgroup',
     Resources::cgroupPaths("0::/system.slice/php-fpm.service\n") === array('v2' => '/system.slice/php-fpm.service', 'memory' => null, 'cpu' => null)
     && Resources::cgroupPaths("5:memory:/docker/abc\n4:cpu,cpuacct:/docker/abc\n") === array('v2' => null, 'memory' => '/docker/abc', 'cpu' => '/docker/abc'));
+check('the system service is named as the server agent names it, and nothing else is one',
+    Resources::systemdUnit("0::/system.slice/php8.3-fpm.service\n") === 'php8.3-fpm.service'
+    && Resources::systemdUnit("12:memory:/system.slice/x.service\n1:name=systemd:/system.slice/apache2.service\n") === 'apache2.service'
+    && Resources::systemdUnit("4:cpu,cpuacct:/\n12:memory:/system.slice/app.service\n") === 'app.service'
+    && Resources::systemdUnit("0::/user.slice/user-1000.slice/user@1000.service/app.slice/dev.service\n") === ''
+    && Resources::systemdUnit("0::/system.slice/docker-0123456789abcdef.scope\n") === ''
+    && Resources::systemdUnit("0::/system.slice/bad name.service\n") === ''
+    && Resources::systemdUnit('') === '');
 list($first, $keep) = Resources::limits(array(), true, 7953, 4, filesystem($v2), null);
 check('a container\'s memory cap and working set (current less inactive_file)', $first['limit_mem_mb'] === 512 && $first['limit_mem_used_mb'] === 400);
 check('its CPU cap in cores', $first['limit_cpu_cores'] === 1.5);
