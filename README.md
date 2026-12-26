@@ -1,8 +1,14 @@
 # analytics-platform/platform (PHP)
 
-One package for your PHP site's server, run from your analytics dashboard: a
-**firewall**, **error monitoring** and **server analytics** (payments,
-sign-ups, leads). PHP 7.4 or later, no dependencies. For WordPress, use the
+Drop-in **error monitoring**, **firewall** and **server analytics** (payments,
+sign-ups, leads) for your PHP site.
+
+It reports to your [SiteGoose](https://sitegoose.com) dashboard, next to your visitor
+analytics, uptime and page speed. You need an account:
+[free for 3 sites](https://sitegoose.com/pricing), no card.
+See what it does for [Laravel](https://sitegoose.com/integrations/laravel) and [Symfony](https://sitegoose.com/integrations/symfony).
+
+PHP 7.4 or later, no dependencies. For WordPress, use the
 Site Analytics plugin (`sdk/wordpress-plugin`), which is built on this.
 
 ```bash

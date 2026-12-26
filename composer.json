@@ -1,6 +1,6 @@
 {
   "name": "analytics-platform/platform",
-  "description": "Firewall, error monitoring and server analytics for your PHP, Laravel or Symfony site, run from your analytics dashboard.",
+  "description": "Firewall, error monitoring and server analytics for your PHP, Laravel or Symfony site, run from your SiteGoose dashboard.",
   "type": "library",
   "license": "MIT",
   "homepage": "https://sitegoose.com",
